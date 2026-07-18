@@ -48,15 +48,22 @@ L'app est prete pour un hebergeur type Render / Railway / Fly.io (fichier
 Etapes generales :
 1. Pousser ce dossier sur un depot Git (GitHub, etc.)
 2. Creer un nouveau service web sur l'hebergeur, connecte au depot
-3. Definir les variables d'environnement `APP_PASSWORD` et `FLASK_SECRET_KEY`
-   (obligatoire, ne pas laisser les valeurs par defaut generees automatiquement)
-4. Le build utilise `requirements.txt`, le demarrage utilise `Procfile`
+3. Definir les variables d'environnement `APP_PASSWORD`, `FLASK_SECRET_KEY` et
+   `PYTHON_VERSION=3.11.9` (obligatoire, ne pas laisser les valeurs par defaut
+   generees automatiquement)
+4. **Build Command** (a definir explicitement, ne pas laisser la valeur par
+   defaut) :
+   ```
+   pip install -r requirements.txt && pip install --no-deps face-recognition==1.3.0
+   ```
+5. **Start Command** : `gunicorn app:app` (deja dans `Procfile`)
 
-Note : `face-recognition` depend de `dlib`, qui necessite une compilation C++.
-Certains hebergeurs gratuits (buildpacks legers) peuvent echouer a l'installer.
-Si le build echoue sur `dlib`, verifie que l'hebergeur supporte l'installation
-de paquets systeme (`cmake`, compilateur C++), ou utilise une image Docker
-avec `dlib` preinstalle.
+Note : `face-recognition` depend normalement de `dlib`, qui necessite une
+compilation C++ tres gourmande en RAM (peut depasser 8 Go et faire echouer le
+build sur un palier gratuit). `requirements.txt` installe `dlib-bin` a la
+place (wheel precompile, aucune compilation), et `face-recognition` est
+installe separement avec `--no-deps` pour eviter que pip ne retelecharge et
+recompile `dlib` par-dessus.
 
 ## Limitations connues
 
