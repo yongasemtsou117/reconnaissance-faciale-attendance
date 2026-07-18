@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Systeme de Reconnaissance Faciale</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #4361ee;
+            --secondary-color: #3f37c9;
+        }
+
+        body {
+            padding: 10px;
+            background: linear-gradient(135deg, #4361ee 0%, #3f37c9 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 13px;
+            min-height: 100vh;
+            color: #2b2d42;
+        }
+
+        .container {
+            max-width: 100%;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            margin: 0 auto;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            border: 3px solid var(--primary-color);
+            background: #000;
+        }
+
+        #video, #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .controls {
+            margin: 12px 0;
+            text-align: center;
+            padding: 12px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+        }
+
+        .stats-panel, .card {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+        }
+
+        .card-header {
+            background-color: var(--primary-color);
+            color: white;
+            font-weight: 600;
+            border-radius: 10px 10px 0 0 !important;
+            margin: -15px -15px 15px -15px;
+            padding: 12px 15px;
+        }
+
+        .attendance-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .attendance-card {
+            background: #f8f9fa;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            padding: 12px;
+            border-left: 4px solid var(--primary-color);
+        }
+
+        .person-name {
+            font-weight: 600;
+            color: var(--primary-color);
+        }
+
+        .attendance-time {
+            font-size: 0.85rem;
+            color: #6c757d;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-weight: 500;
+            font-size: 12px;
+            background-color: #e9ecef;
+        }
+
+        .status-badge.active {
+            background-color: #d4edda;
+            color: #155724;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h1 class="mb-0"><i class="fas fa-camera"></i> Systeme de Reconnaissance Faciale</h1>
+            <button id="logoutBtn" class="btn btn-outline-secondary btn-sm">Deconnexion</button>
+        </div>
+
+        <div class="row">
+            <div class="col-md-8">
+                <div class="video-container mb-3">
+                    <video id="video" autoplay muted playsinline></video>
+                    <canvas id="overlay"></canvas>
+                </div>
+
+                <div class="controls d-flex justify-content-center gap-2 flex-wrap">
+                    <button id="toggleRecognition" class="btn btn-primary">
+                        <i class="fas fa-play"></i> Demarrer la reconnaissance
+                    </button>
+                    <button id="switchCameraBtn" class="btn btn-outline-secondary">
+                        <i class="fas fa-sync"></i> Changer de camera
+                    </button>
+                    <span id="recognitionStatus" class="status-badge ms-2">
+                        <i class="fas fa-circle"></i> En attente
+                    </span>
+                </div>
+
+                <div class="controls mt-3">
+                    <label class="form-label mb-2"><i class="fas fa-user-plus"></i> Ajouter un visage connu</label>
+                    <input type="file" id="faceUpload" accept="image/jpeg,image/png" class="form-control">
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="stats-panel">
+                    <h5><i class="fas fa-chart-bar"></i> Statistiques</h5>
+                    <div><strong>Personnes reconnues:</strong> <span id="recognized-count">0</span></div>
+                    <div><strong>Temps de session:</strong> <span id="session-time">00:00:00</span></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="fas fa-clipboard-list"></i> Presences du jour</span>
+                        <div>
+                            <button id="exportBtn" class="btn btn-sm btn-light">
+                                <i class="fas fa-file-export"></i>
+                            </button>
+                            <button id="clearAttendanceBtn" class="btn btn-sm btn-light">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="attendance-list" id="attendanceList"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const overlay = document.getElementById('overlay');
+        const overlayCtx = overlay.getContext('2d');
+        const captureCanvas = document.createElement('canvas');
+        const captureCtx = captureCanvas.getContext('2d');
+
+        let recognitionActive = false;
+        let sessionStartTime = null;
+        let videoDevices = [];
+        let currentDeviceIndex = 0;
+        let currentStream = null;
+        let processing = false;
+
+        function showNotification(message, type) {
+            const notification = document.createElement('div');
+            notification.className = `alert alert-${type} alert-dismissible fade show position-fixed top-0 end-0 m-3`;
+            notification.style.zIndex = '1050';
+            notification.innerHTML = `${message}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>`;
+            document.body.appendChild(notification);
+            setTimeout(() => notification.remove(), 3000);
+        }
+
+        async function handleAuthFailure(response) {
+            if (response.status === 401) {
+                window.location.href = '/login';
+                return true;
+            }
+            return false;
+        }
+
+        async function listCameras() {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            videoDevices = devices.filter(d => d.kind === 'videoinput');
+        }
+
+        async function startCamera(deviceId) {
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+            }
+            const constraints = {
+                video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }
+            };
+            currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+            video.srcObject = currentStream;
+
+            await new Promise(resolve => { video.onloadedmetadata = resolve; });
+            overlay.width = video.videoWidth;
+            overlay.height = video.videoHeight;
+            captureCanvas.width = video.videoWidth;
+            captureCanvas.height = video.videoHeight;
+
+            if (videoDevices.length === 0) {
+                await listCameras();
+            }
+        }
+
+        document.getElementById('switchCameraBtn').addEventListener('click', async () => {
+            if (videoDevices.length < 2) {
+                showNotification('Une seule camera detectee sur cet appareil', 'info');
+                return;
+            }
+            currentDeviceIndex = (currentDeviceIndex + 1) % videoDevices.length;
+            try {
+                await startCamera(videoDevices[currentDeviceIndex].deviceId);
+                showNotification('Camera changee', 'info');
+            } catch (err) {
+                showNotification('Impossible de changer de camera', 'danger');
+            }
+        });
+
+        document.getElementById('toggleRecognition').addEventListener('click', async () => {
+            try {
+                const response = await fetch('/toggle_recognition', { method: 'POST' });
+                if (await handleAuthFailure(response)) return;
+                const data = await response.json();
+                recognitionActive = data.active;
+
+                sessionStartTime = recognitionActive ? new Date() : null;
+                if (!recognitionActive) {
+                    document.getElementById('session-time').textContent = '00:00:00';
+                    overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+                }
+                updateToggleUI();
+            } catch (err) {
+                showNotification('Erreur lors du changement de statut', 'danger');
+            }
+        });
+
+        function updateToggleUI() {
+            const btn = document.getElementById('toggleRecognition');
+            const indicator = document.getElementById('recognitionStatus');
+
+            btn.innerHTML = recognitionActive
+                ? '<i class="fas fa-pause"></i> Arreter la reconnaissance'
+                : '<i class="fas fa-play"></i> Demarrer la reconnaissance';
+            btn.className = recognitionActive ? 'btn btn-danger' : 'btn btn-primary';
+            indicator.className = 'status-badge ms-2' + (recognitionActive ? ' active' : '');
+            indicator.innerHTML = recognitionActive
+                ? '<i class="fas fa-circle"></i> Active'
+                : '<i class="fas fa-circle"></i> En attente';
+        }
+
+        function updateSessionTime() {
+            if (sessionStartTime && recognitionActive) {
+                const diff = new Date(new Date() - sessionStartTime);
+                const h = diff.getUTCHours().toString().padStart(2, '0');
+                const m = diff.getUTCMinutes().toString().padStart(2, '0');
+                const s = diff.getUTCSeconds().toString().padStart(2, '0');
+                document.getElementById('session-time').textContent = `${h}:${m}:${s}`;
+            }
+        }
+        setInterval(updateSessionTime, 1000);
+
+        function drawFaces(faces) {
+            overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+            faces.forEach(face => {
+                const color = face.name !== 'Unknown' ? '#00c853' : '#ff1744';
+                overlayCtx.strokeStyle = color;
+                overlayCtx.lineWidth = 2;
+                overlayCtx.strokeRect(face.left, face.top, face.right - face.left, face.bottom - face.top);
+                overlayCtx.fillStyle = color;
+                overlayCtx.font = '16px Segoe UI';
+                overlayCtx.fillText(face.name, face.left + 4, face.bottom + 16);
+            });
+        }
+
+        async function captureAndSend() {
+            if (processing || !recognitionActive || video.readyState < 2) return;
+            processing = true;
+
+            try {
+                captureCtx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+                const imageData = captureCanvas.toDataURL('image/jpeg', 0.7);
+
+                const response = await fetch('/process_frame', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: imageData })
+                });
+
+                if (await handleAuthFailure(response)) return;
+
+                const data = await response.json();
+                if (data.faces) {
+                    drawFaces(data.faces);
+                    document.getElementById('recognized-count').textContent =
+                        data.faces.filter(f => f.name !== 'Unknown').length;
+                }
+            } catch (err) {
+                console.error('Erreur traitement frame:', err);
+            } finally {
+                processing = false;
+            }
+        }
+        setInterval(captureAndSend, 800);
+
+        async function updateAttendance() {
+            try {
+                const response = await fetch('/get_attendance');
+                if (await handleAuthFailure(response)) return;
+                const attendance = await response.json();
+                const list = document.getElementById('attendanceList');
+
+                if (attendance.length === 0) {
+                    list.innerHTML = '<div class="text-center p-4 text-muted"><i class="fas fa-info-circle"></i> Aucune presence enregistree</div>';
+                    return;
+                }
+
+                attendance.sort((a, b) => new Date(`${b.date} ${b.time}`) - new Date(`${a.date} ${a.time}`));
+
+                list.innerHTML = attendance.map(record => `
+                    <div class="attendance-card">
+                        <div class="person-name"><i class="fas fa-user-circle me-1"></i> ${record.name}</div>
+                        <div class="attendance-time">
+                            <i class="far fa-calendar"></i> ${record.date}
+                            <i class="far fa-clock ms-2"></i> ${record.time}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error('Erreur recuperation presences:', err);
+            }
+        }
+        setInterval(updateAttendance, 5000);
+
+        document.getElementById('clearAttendanceBtn').addEventListener('click', async () => {
+            if (!confirm('Voulez-vous vraiment effacer toutes les presences ?')) return;
+            try {
+                const response = await fetch('/clear_attendance', { method: 'POST' });
+                if (await handleAuthFailure(response)) return;
+                const result = await response.json();
+                showNotification(result.message || result.error, result.error ? 'danger' : 'success');
+                updateAttendance();
+            } catch (err) {
+                showNotification('Erreur lors de l\'effacement', 'danger');
+            }
+        });
+
+        document.getElementById('exportBtn').addEventListener('click', () => {
+            window.location.href = '/export_attendance';
+        });
+
+        document.getElementById('faceUpload').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/upload_face', { method: 'POST', body: formData });
+                if (await handleAuthFailure(response)) return;
+                const result = await response.json();
+                showNotification(result.message || result.error, result.error ? 'danger' : 'success');
+            } catch (err) {
+                showNotification('Erreur lors du televersement', 'danger');
+            }
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            await fetch('/logout', { method: 'POST' });
+            window.location.href = '/login';
+        });
+
+        (async function init() {
+            try {
+                await startCamera();
+            } catch (err) {
+                showNotification('Impossible d\'acceder a la camera. Verifie les permissions du navigateur.', 'danger');
+            }
+            updateAttendance();
+        })();
+    </script>
+</body>
+</html>
